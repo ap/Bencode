@@ -1,6 +1,5 @@
 use 5.006;
 use strict;
-use warnings;
 
 package Bencode;
 our $VERSION = '1.502';
@@ -121,7 +120,7 @@ sub _bencode;
 sub _bencode {
 	map
 	+( ( not defined     ) ? ( $undef_encoding or croak 'unhandled data type' )
-	:  ( not ref         ) ? ( m/\A (?: 0 | -? [1-9] \d* ) \z/x ? 'i' . $_ . 'e' : length . ':' . $_ )
+	:  ( not ref         ) ? ( ("" & $_) ne "" ? 'i' . $_ . 'e' : length . ':' . $_ )
 	:  ( 'SCALAR' eq ref ) ? ( length $$_ ) . ':' . $$_ # escape hatch -- use this to avoid num/str heuristics
 	:  (  'ARRAY' eq ref ) ? 'l' . ( join '', _bencode @$_ ) . 'e'
 	:  (   'HASH' eq ref ) ? 'd' . do { my @k = sort keys %$_; join '', map +( length $k[0] ) . ':' . ( shift @k ) . $_, _bencode @$_{ @k } } . 'e'
@@ -296,11 +295,5 @@ references to scalars
 The format does not support this.
 
 =back
-
-=head1 BUGS AND LIMITATIONS
-
-Strings and numbers are practically indistinguishable in Perl, so C<bencode()>
-has to resort to a heuristic to decide how to serialise a scalar. This cannot
-be fixed.
 
 =cut
