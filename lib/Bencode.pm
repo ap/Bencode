@@ -5,7 +5,7 @@ use warnings;
 package Bencode;
 our $VERSION = '1.502';
 
-use Exporter::Tidy all => [qw( bencode bdecode )];
+use Exporter::Tidy all => [qw( bencode bdecode bdecode_span )];
 
 our ( $DEBUG, $do_lenient_decode, $max_depth, $undef_encoding );
 
@@ -117,6 +117,18 @@ sub bdecode {
 	return $deserialised_data;
 }
 
+sub bdecode_span {
+	local $_ = shift;
+	my $offset = shift;
+	local $do_lenient_decode = shift;
+	local $max_depth = shift;
+	croak 'offset out of range'
+		unless defined $offset and $offset =~ m/\A [0-9]+ \z/x and $offset <= length();
+	pos() = $offset;
+	_bdecode_chunk();
+	return pos();
+}
+
 sub _bencode;
 sub _bencode {
 	map
@@ -212,9 +224,42 @@ maliciously crafted input.
 
 Croaks on malformed data.
 
+=head2 C<bdecode_span( $string, $offset [, $do_lenient_decode [, $max_depth ] ] )>
+
+Takes a string and the offset at which a serialised item starts in it, and
+returns the offset just past the end of that item. The item is checked exactly
+as C<bdecode()> checks it, and the optional arguments mean the same. Data after
+the item is not looked at.
+
+This gives you the bytes of an item as they were written, which decoding and
+encoding again does not, because C<bencode()> sorts dict keys. For example,
+the info-hash of a torrent is the SHA-1 of its C<info> value as the file spells
+it, even when the keys of that dict are out of order:
+
+ use Digest::SHA 'sha1_hex';
+
+ bdecode $torrent, 1; # croaks unless the whole file is well-formed
+ my ( $pos, $info_hash ) = 1; # just past the "d" of the outer dict
+ while ( substr( $torrent, $pos, 1 ) ne 'e' ) {
+ 	my $key_end   = bdecode_span $torrent, $pos;
+ 	my $value_end = bdecode_span $torrent, $key_end, 1;
+ 	if ( 'info' eq bdecode substr $torrent, $pos, $key_end - $pos ) {
+ 		$info_hash = sha1_hex substr $torrent, $key_end, $value_end - $key_end;
+ 		last;
+ 	}
+ 	$pos = $value_end;
+ }
+
+Croaks on malformed data, and when C<$offset> is not an integer between 0 and
+the length of C<$string>.
+
 =head1 DIAGNOSTICS
 
 =over
+
+=item C<offset out of range>
+
+You passed C<bdecode_span()> an offset that is not a position in your data.
 
 =item C<trailing garbage at %s>
 
